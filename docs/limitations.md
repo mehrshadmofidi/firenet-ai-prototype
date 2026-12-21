@@ -26,12 +26,39 @@ engine is rule-based. The Phase 0 audit recorded these specific limitations:
 These limitations are documented, not fixed: V1 is kept as the historical
 record of the original contribution.
 
-## V2, current state (Phase 1C)
+## V2, current state (Phase 1D)
 
 - **The simulation is illustrative, not calibrated.** All parameters and the
   synthetic scenario are stated assumptions (`docs/simulation_model.md` §8).
-  Outputs describe the model only; the repository makes no research claims,
-  and there is no KPI aggregation, replication or statistics yet.
+  Outputs describe the model only, and the repository makes no research
+  claims. The only experiment configuration is a three-replication smoke
+  test, far below the `E1` evidence requirements.
+- **Metrics inherit the model's resolution and scope.**
+  - Metrics are sampled at decision epochs and held between them, so a
+    change between epochs counts from the next epoch.
+  - Latency quantiles are time-weighted quantiles of *modeled mean*
+    latency, not packet-level percentiles.
+  - The SLA covers latency budgets only.
+  - Jain's index is computed over demand-normalized delivery and ignores
+    priority.
+  - Priority override is measured from ground truth and does not count
+    holds that request the base priority.
+- **Replications vary only observation noise.** The scenario, schedule and
+  demand are deterministic. A seed changes only the observation noise, and
+  through it the decisions of measurement-driven policies. Policies that
+  ignore measurements (NoOp, StaticPriority) produce identical ground truth
+  on every seed, so defined metrics and contrasts between two such policies have zero-width
+  intervals when at least two replications are available (flagged in `summary.json`). This reflects the model's lack of
+  exogenous randomness (a Phase 2 topic), not certainty.
+- **Statistical assumptions are not checked.** Student-t intervals assume
+  independent, approximately normal replication values; normality is not
+  tested, and small samples make the intervals fragile. No multiple-
+  comparison adjustment is made, because no tests are performed.
+- **Bit-identical artifacts** are guaranteed only in the same environment.
+  libm functions (`lgamma`) can differ across platforms in the last bits.
+- **Remote CI remains untested.** The workflow pins checkout and setup-uv
+  to verified commits and requests uv 0.13.7. The hosted runner image and
+  Python 3.12 patch release can still change.
 - **Simplified physics.**
   - Disc coverage without path loss, interference or handover.
   - A fluid, quasi-static model evaluated only at decision epochs.
@@ -52,9 +79,13 @@ record of the original contribution.
   alerts have no V2 action; information intents map to no action. Under the
   illustrative parameters the latency floor (40 ms) is above V1's 20 ms
   threshold, so QoD can fire frequently when latency is observed. Missing values and noise can suppress it.
-- **Trace limitations.** Hold expiry is encoded as
-  `action_applied` with origin `expiry`. Ground-truth snapshots are returned
-  in memory, not written as events.
+- **Trace limitations.** Hold expiry is encoded as `action_applied` with
+  origin `expiry`. Ground truth is written to a separate artifact
+  (`ground_truth.jsonl`), not to the event trace, so `trace.jsonl` alone
+  cannot reproduce the metrics.
+- **Provenance is partial for dirty trees.** The manifest hashes
+  `git diff HEAD` but only counts untracked files, so a run from a tree with
+  untracked source files cannot be reconstructed from the manifest alone.
 - **The domain model encodes modelling choices that are not yet validated.**
   - Flat local geometry and a circular incident zone.
   - An internal four-level `Priority` scale that is not mapped to 3GPP

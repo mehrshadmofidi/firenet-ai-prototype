@@ -118,7 +118,14 @@ against non-failed stations at the same epoch. Traffic beyond the allocated rate
 **ignores** stochastic buffer overflow below saturation, retransmissions,
 radio errors and congestion-control reactions.
 
-### 2.6 Utilizations (ground truth, used by the observation model)
+### 2.6 Service classification (ground truth, Phase 1D)
+`NetworkSnapshot.flow_service` records, for each flow, `served`, `blocked`
+(inside a live station's coverage disc, positive demand, zero allocation)
+or `disconnected` (no live station covers it). Metrics use it to separate
+starvation from loss of coverage ([metrics.md](metrics.md)). Policies never
+see it.
+
+### 2.7 Utilizations (ground truth, used by the observation model)
 - Station: `Σ x / C_eff`, or `None` for a failed station (zero capacity
   gives "unavailable", never NaN).
 - Edge: reservations / `max_sessions`, or `None` when failed.
@@ -194,9 +201,10 @@ core `SCHEMA_VERSION`, so they need approval):
 1. **`EventKind.ACTION_EXPIRED`.** Expiry is currently recorded as
    `action_applied` with `origin: "expiry"` and a `ReleaseFlowPriority`
    action.
-2. **`EventKind.STATE_SAMPLED`** (or a ground-truth side file). Snapshots
-   are currently returned in memory (`EpisodeResult.snapshots`) but are not
-   part of the event trace that Phase 1D will aggregate.
+2. **`EventKind.STATE_SAMPLED`.** No longer needed: Phase 1D records
+   ground truth in a separately versioned artifact (`ground_truth.jsonl`,
+   see [experiment_protocol.md](experiment_protocol.md)), so the core
+   schema stays at version 1.
 3. **An observable coverage-quality field** on `Observation`, needed for
    full V1 rule parity (see §7). Its definition must be checked against
    CAMARA first.

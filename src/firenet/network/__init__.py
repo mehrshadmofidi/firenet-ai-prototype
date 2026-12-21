@@ -4,7 +4,8 @@ Contents (Phase 1C):
 
 - :mod:`~firenet.network.model`: a pure, analytic, quasi-static network
   model (attachment, strict-priority max-min allocation, M/M/1
-  preemptive-priority latency, fluid overflow loss).
+  preemptive-priority latency, fluid overflow loss) that also classifies
+  each flow as served, blocked or disconnected (Phase 1D).
 - :mod:`~firenet.network.observation_model`: delayed, noisy, partially
   missing observations drawn from a named RNG stream.
 - :mod:`~firenet.network.executor`: validation and control-state effects
@@ -28,6 +29,7 @@ from firenet.network.executor import (
     RejectionReason,
 )
 from firenet.network.model import (
+    FlowService,
     NetworkModelParameters,
     NetworkSnapshot,
     allocate_station,
@@ -56,6 +58,7 @@ __all__ = [
     "ActionOutcome",
     "EnvironmentConfig",
     "EpisodeResult",
+    "FlowService",
     "NetworkModelParameters",
     "NetworkSnapshot",
     "ObservationModel",

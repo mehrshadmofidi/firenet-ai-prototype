@@ -1,9 +1,21 @@
-"""Experiment orchestration.
+"""Experiment orchestration: the composition root.
 
-Planned contents: a config-driven runner and CLI that write results plus a
-manifest (git SHA, config hash, seed, package versions) for each run.
+- :mod:`~firenet.experiments.config`: strict TOML configuration
+  (``config_version = 1``) and the normalized config hash.
+- :mod:`~firenet.experiments.runner`: matched replications of every
+  configured policy, and the adapter from network snapshots to metric
+  samples.
+- :mod:`~firenet.experiments.artifacts`: deterministic artifacts, safe
+  writing and integrity verification.
+- :mod:`~firenet.experiments.provenance`: interpreter, package and git
+  metadata for the manifest.
+- ``python -m firenet.experiments run|verify``: the command-line interface.
+- :mod:`~firenet.experiments.demo`: the Phase 1C illustrative demo.
+
+Every scenario and parameter is illustrative and uncalibrated; outputs
+describe the model, not real networks. See ``docs/experiment_protocol.md``.
 
 Layering rule: the composition root, so it may import any ``firenet``
 subpackage except ``firenet.dashboard``.
-Status: Phase 1C illustrative demo only.
+Status: Phase 1D, config-driven runner, artifacts and verification.
 """

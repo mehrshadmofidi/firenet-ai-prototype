@@ -23,13 +23,15 @@ Summary:
    / demand``: traffic beyond the allocated rate is counted as lost.
    Stochastic buffer overflow below saturation is ignored.
 6. A flow with positive demand that receives zero throughput is recorded
-   as **unserved** (blocked), as is a flow outside every coverage disc.
+   as **unserved** (blocked), as is a flow outside every coverage disc
+   (disconnected). :class:`FlowService` records which case applies.
 """
 
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
@@ -104,6 +106,22 @@ class NetworkModelParameters:
         )
 
 
+class FlowService(StrEnum):
+    """Why a flow is or is not served, as decided by the model.
+
+    - ``served``: attached to a station and either allocated capacity or
+      without demand.
+    - ``blocked``: inside the coverage disc of a non-failed station, with
+      positive demand, but allocated zero capacity (starved by priority or
+      by zero remaining capacity).
+    - ``disconnected``: no non-failed station covers the flow's source.
+    """
+
+    SERVED = "served"
+    BLOCKED = "blocked"
+    DISCONNECTED = "disconnected"
+
+
 @dataclass(frozen=True, slots=True)
 class NetworkSnapshot:
     """Ground truth at one instant plus model-derived utilizations.
@@ -111,13 +129,16 @@ class NetworkSnapshot:
     ``station_utilization`` is carried throughput divided by *effective*
     capacity (``None`` for a failed station, whose capacity is 0).
     ``edge_utilization`` is reserved sessions divided by ``max_sessions``
-    (``None`` for a failed edge server). Both are ground truth; policies
-    only see noisy, possibly missing, delayed versions.
+    (``None`` for a failed edge server). ``flow_service`` classifies every
+    flow (see :class:`FlowService`). All three are ground truth; policies
+    only see noisy, possibly missing, delayed measurements and never these
+    values.
     """
 
     state: NetworkState
     station_utilization: Mapping[str, float | None]
     edge_utilization: Mapping[str, float | None]
+    flow_service: Mapping[str, FlowService]
 
 
 def effective_capacity_mbps(
@@ -376,10 +397,19 @@ def evaluate_network(
         else min(reserved[sid] / servers[sid].max_sessions, 1.0)
         for sid in sorted(servers)
     }
+    flow_service = {
+        f.flow_id: FlowService.SERVED
+        if f.flow_id in served
+        else FlowService.DISCONNECTED
+        if attachment[f.flow_id] is None
+        else FlowService.BLOCKED
+        for f in template.flows
+    }
     return NetworkSnapshot(
         state=state,
         station_utilization=MappingProxyType(station_utilization),
         edge_utilization=MappingProxyType(edge_utilization),
+        flow_service=MappingProxyType(dict(sorted(flow_service.items()))),
     )
 
 

@@ -9,8 +9,8 @@ at each gate.
 | 0 | Repository audit and V2 proposal | Done, approved |
 | 1A | Project foundation | Done (`04ed2e4`) |
 | 1B | Core domain model | Done (`8e00e08`) |
-| **1C** | **Minimal SimPy environment and baseline policies** | **In review** |
-| 1D | Metrics, experiment runner, CI | Proposed |
+| 1C | Minimal SimPy environment and baseline policies | Done (`8d35420`) |
+| **1D** | **Metrics, experiment runner, CI** | **In review** |
 | 2 | Simulation fidelity | Planned |
 | 3 | CAMARA adapters | Planned |
 | 4 | MCP server and agent policies | Planned |
@@ -77,7 +77,7 @@ requires the future config schema.
 **Out of scope:** the simulation engine, observation models, action effects,
 policies, KPIs, MCP, CAMARA, the dashboard, live integrations.
 
-## Phase 1C: Minimal environment and baselines (this phase)
+## Phase 1C: Minimal environment and baselines
 
 **Scope:** a deterministic SimPy clock; a documented analytic network model
 (finite capacity, strict-priority max-min allocation, M/M/1
@@ -110,27 +110,63 @@ headless demo. Details are in [simulation_model.md](simulation_model.md).
 - [x] pytest, coverage, ruff, ruff format, mypy strict and
   `uv lock --check --offline` pass. The standard-library-only test run
   passes, with SimPy tests skipped.
-- [ ] Codex review, then commit.
+- [x] Codex review, then commit (`8d35420`).
 
 **Proposed for later (needs approval; would bump core `SCHEMA_VERSION`):**
 `EventKind.ACTION_EXPIRED`, `EventKind.STATE_SAMPLED` (or a ground-truth
-trace file), and an observable coverage-quality field.
+trace file; Phase 1D chose the separate ground-truth artifact instead), and
+an observable coverage-quality field.
 
 **Out of scope:** the 1D experiment runner, formal KPIs, replications and
 statistics, CAMARA, MCP, learning, the dashboard, calibration.
 
-## Phase 1D: Metrics, runner, CI (proposed)
-- KPI definitions (`docs/metrics.md`) with units and formulas, computed
-  from traces.
-- Experiment config schema and loader (deferred from 1B), hashed with
-  `core.fingerprint`.
-- `python -m firenet.experiments run <config> --seed N` writes
-  `metrics.csv`, `trace.jsonl` and `manifest.json` (git SHA, config hash,
-  seed, versions).
-- Replication support and confidence intervals.
-- GitHub Actions: lint, type check, tests on Python 3.12.
-- **Acceptance:** byte-identical outputs for the same seed; ≥ 85 %
-  coverage on `core`, `network`, `policies` and `metrics`.
+## Phase 1D: Metrics, experiment runner and CI (this phase)
+
+**Scope:**
+- formal metric definitions with tested aggregators
+  ([metrics.md](metrics.md));
+- a separately versioned ground-truth artifact;
+- a strict TOML config loader (deferred from 1B) with a normalized config
+  hash;
+- the `python -m firenet.experiments run|verify` CLI writing eight
+  artifacts with a manifest;
+- matched replications with descriptive statistics, Student-t intervals and
+  paired differences;
+- a GitHub Actions workflow (not pushed or run).
+
+The protocol is in [experiment_protocol.md](experiment_protocol.md).
+
+**Acceptance criteria**
+- [x] Metric fixtures are calculated by hand: volumes, availability,
+  starvation, conditional latency, weighted quantiles, SLA, Jain's index,
+  priority override, utilization and action counts.
+- [x] Intervals are weighted correctly: integer-millisecond weights;
+  partial final intervals count; terminal samples have zero weight;
+  `Σ w = T`.
+- [x] Missing values are never zero. Each carries a reason and is excluded
+  from statistics. Availability, starvation, delivery and SLA are reported
+  next to conditional latency.
+- [x] No NaN or Infinity appears in JSON, JSONL or CSV (tested).
+- [x] Config validation is strict: unknown, missing and mistyped keys,
+  non-finite numbers, invalid enums, domain invariants and schedule errors
+  are all rejected with their location (30 cases).
+- [x] Artifacts are deterministic across separate processes (different
+  `PYTHONHASHSEED`). Nondeterministic provenance is confined to
+  `manifest.json`.
+- [x] Replications are reproducible and matched: seeds come from the core
+  derivation; every policy runs on every seed with a fresh instance.
+- [x] Artifact integrity is verified: hashes, canonical encodings and a full
+  recomputation of metrics and summary. Rehashed edits that disagree with replay are detected. Authenticity requires independent evidence.
+- [x] Branch coverage is ≥ 85 % separately for `core`, `network`,
+  `policies` and `metrics` (CI gate).
+- [x] V1 files, `uv.lock` and core `SCHEMA_VERSION = 1` are unchanged; no
+  new dependencies.
+- [ ] Codex review, then commit. The CI workflow runs remotely only after
+  push approval.
+
+**Out of scope:** Phase 2 fidelity, calibration, campaigns with enough
+replications for evidence, CAMARA, MCP, adaptive or learning policies, the
+dashboard.
 
 ## Later phases (summary)
 - **2: Simulation fidelity.** Fire spread, mobility, site and backhaul

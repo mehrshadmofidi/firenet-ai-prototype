@@ -3,8 +3,11 @@
 Status: **accepted** (Phase 0 review). Implemented so far: the `core`
 domain model (Phase 1B, [core_domain.md](core_domain.md)) and a minimal,
 illustrative closed loop in `simulation`, `network`, `policies` and an
-`experiments` demo (Phase 1C, [simulation_model.md](simulation_model.md)).
-`camara`, `mcp`, `metrics` and `dashboard` are placeholders.
+`experiments` demo (Phase 1C, [simulation_model.md](simulation_model.md)),
+plus metrics, replication statistics and a reproducible experiment runner
+(Phase 1D, [metrics.md](metrics.md),
+[experiment_protocol.md](experiment_protocol.md)). `camara`, `mcp` and
+`dashboard` are placeholders.
 
 ## Goals
 
@@ -58,8 +61,8 @@ statically on every test run.
 | `policies` | NoOp, StaticPriority and RuleBasedV1 (exact V1 rules plus a partial V2 action mapping); later optimisation, RL and LLM agents. The `Policy` protocol itself lives in `core.policy`. | `core` | 1C (done), 4 |
 | `camara` | CAMARA API ports, versioned request/response models, a mock backend bound to `network`, and later an opt-in HTTP client | `core`, `network` | 3 |
 | `mcp` | MCP server exposing CAMARA ports as agent tools | `core`, `camara` | 4 |
-| `metrics` | KPI definitions with units and formulas, trace collectors, statistics (confidence intervals) | `core` | 1D |
-| `experiments` | The composition root: config-driven runner, CLI, run manifests. Phase 1C adds only an illustrative demo (`experiments.demo`). | everything except `dashboard` | 1C (demo), 1D |
+| `metrics` | Metric registry (units, definitions), per-episode aggregation from ground-truth samples and traces, replication statistics (Student-t intervals, paired differences) | `core` | 1D (done) |
+| `experiments` | The composition root: strict TOML config, matched-replication runner, snapshot-to-sample adapter, deterministic artifacts with manifest and verification, CLI; the Phase 1C demo | everything except `dashboard` | 1C (demo), 1D (done) |
 | `dashboard` | Streamlit UI that reads results and traces; contains no logic | `core`, `metrics` | 5 |
 
 ### Key design decisions
@@ -96,8 +99,20 @@ statically on every test run.
 - **Optional dependencies stay optional.** Importing `firenet` must not load
   Streamlit, pandas or SimPy (enforced by `tests/test_package_smoke.py`).
   Streamlit is an optional `dashboard` extra.
-- **Experiments write manifests.** Each run records the git SHA, config
-  hash, seed(s) and package versions next to its outputs (Phase 1D).
+- **Metrics never see the network layer.** `metrics` imports only `core`.
+  Its input contract is `metrics.StateSample` (a `NetworkState` plus its
+  validity interval, utilizations and service classes). The `experiments`
+  composition root adapts `network.NetworkSnapshot` into it, and policies
+  never receive either.
+- **Experiments write verifiable artifacts.** Each run writes seven
+  byte-deterministic files plus a manifest with their hashes, format
+  versions, seeds and provenance (git SHA and dirty state, Python and
+  package versions, `uv.lock` hash). `verify` recomputes metrics and
+  statistics by replaying the run and comparing all deterministic files
+  ([experiment_protocol.md](experiment_protocol.md)).
+- **CI** (`.github/workflows/ci.yml`) runs the same checks on Python 3.12
+  with locked dependencies, read-only permissions and a per-package
+  coverage gate.
 
 See [ADR-0001](adr/0001-layered-architecture.md).
 
@@ -113,4 +128,4 @@ its code:
 | Threshold rules (`app.py:352-363`) | `policies.RuleBasedV1`, reproduced exactly and covered by a parity test, used as a **baseline** |
 | `add_event` / `add_api` logs | `core.events.SimulationEvent` (versioned JSON trace records) |
 | Dashboard layout and CSS | A starting point for `dashboard` |
-| Hardcoded KPI values | **Not carried over.** KPIs are computed in `metrics`. |
+| Hardcoded KPI values | **Not carried over.** Metrics are computed in `metrics` from simulation output ([metrics.md](metrics.md)). |
