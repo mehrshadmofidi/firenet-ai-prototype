@@ -2,3 +2,23 @@ venv/
 __pycache__/
 *.pyc
 .streamlit/
+
+# V2 environments, tool caches and coverage
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+*.whl
+
+# Local experiment outputs
+/results/
+/runs/
+/outputs/

@@ -1,0 +1,72 @@
+[project]
+name = "firenet"
+version = "0.1.0.dev0"
+description = "FireNet AI V2: a reproducible research framework for emergency network management."
+readme = "docs/README.md"
+requires-python = ">=3.12,<3.13"
+# No license is declared on purpose: contributor ownership and permission
+# have not been confirmed yet. Do not add a license field or LICENSE file
+# until they are.
+authors = [{ name = "Mehrshad Mofidi" }]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3.12",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "Private :: Do Not Upload",
+]
+# SimPy is approved as the initial simulation framework. It is declared but
+# not used by any code yet.
+dependencies = [
+    "simpy>=4.1,<5",
+]
+
+[project.optional-dependencies]
+# The future V2 dashboard. Kept optional so the research core and the
+# experiments never need a UI stack.
+dashboard = [
+    "streamlit>=1.40",
+    "pandas>=2.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# The V1 prototype is preserved byte-for-byte and is never reformatted.
+extend-exclude = ["app.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# The suite must also run under stdlib unittest.
+"tests/test_*.py" = ["PT009"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["firenet"]
