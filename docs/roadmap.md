@@ -7,8 +7,8 @@ at each gate.
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository audit and V2 proposal | Done, approved |
-| **1A** | **Project foundation** | **In review** |
-| 1B | Core domain model | Proposed |
+| 1A | Project foundation | Done (`04ed2e4`) |
+| **1B** | **Core domain model** | **In review** |
 | 1C | Minimal SimPy environment and baseline policies | Proposed |
 | 1D | Metrics, experiment runner, CI | Proposed |
 | 2 | Simulation fidelity | Planned |
@@ -17,7 +17,7 @@ at each gate.
 | 5 | Experiment campaigns and V2 dashboard | Planned |
 | 6 | Reproducibility package and publication | Planned |
 
-## Phase 1A: Project foundation (this phase)
+## Phase 1A: Project foundation
 
 **Scope:** the `research/v2` branch, the `src/firenet` skeleton,
 `pyproject.toml` (Python 3.12, uv, SimPy, an optional Streamlit extra),
@@ -33,25 +33,57 @@ at each gate.
   shown to catch violations.
 - [x] The tests pass on Python 3.12 using the standard library only.
 - [x] Dependencies are locked and pytest, Ruff and mypy have run on Python 3.12.
-- [ ] Codex review, then commit.
+- [x] Codex review, then commit (`04ed2e4`).
 
 **Out of scope:** the simulation engine, MCP, CAMARA adapters, learning
 algorithms, the dashboard, pushing, a license.
 
-## Phase 1B: Core domain model (proposed)
-- Typed, immutable `State`, `Observation` and `Action` (frozen
-  dataclasses), with explicit units.
-- Config schema and loader (YAML or TOML) with validation and a stable
-  config hash.
-- Seeded, named RNG streams derived from one root seed.
-- Trace event schema (JSON Lines), versioned.
-- **Acceptance:** `mypy --strict` passes on `core`, ≥ 90 % coverage, and
-  round-trip tests for config and trace.
+## Phase 1B: Core domain model (this phase)
+
+**Scope:** standard-library, immutable, validated types in `firenet.core`:
+ground-truth network state (base stations, edge servers, traffic flows),
+traffic classes and priorities, emergency scenarios, policy observations,
+network actions, simulation events, named seeded RNG streams, and a
+versioned JSON serialization contract with content fingerprints. The full
+contract is in [core_domain.md](core_domain.md).
+
+**Acceptance criteria**
+- [x] Every type is a frozen, slotted, keyword-only dataclass with explicit
+  units in its field names, and validates types, ranges and cross-object
+  invariants at construction.
+- [x] No research parameter has a default value; scenarios must list their
+  assumptions.
+- [x] Ground truth and observation are separate type hierarchies. Tests show
+  that no ground-truth type or field is reachable from `Observation` and
+  that policy-facing modules do not import ground truth.
+- [x] Every type round-trips exactly through `dumps`/`loads` and
+  `to_json_dict`/`from_json_dict`. Unknown, missing or mistyped fields,
+  NaN/Infinity, duplicate keys and wrong schema versions are rejected.
+- [x] The canonical text and fingerprint are pinned by known-answer tests.
+- [x] The seed derivation and first draws are pinned by known-answer tests.
+  Streams are independent of creation order, and replications are
+  reproducible and distinct.
+- [x] `pytest`, `ruff check`, `ruff format --check` and `mypy --strict`
+  pass; branch coverage of `firenet.core` is ≥ 90 %.
+- [x] No new dependencies; V1 files unchanged.
+- [ ] Codex review, then commit.
+
+**Deferred from the original 1B proposal:** loading config files
+(YAML/TOML). YAML would need a new dependency, and the experiment config
+schema belongs with the runner, so it moves to 1D. The current `core.fingerprint`
+covers domain objects such as scenarios. Hashing a complete run config
+requires the future config schema.
+
+**Out of scope:** the simulation engine, observation models, action effects,
+policies, KPIs, MCP, CAMARA, the dashboard, live integrations.
 
 ## Phase 1C: Minimal environment and baselines (proposed)
 - A SimPy clock and a deliberately simple analytic network model (cells
   with capacity, traffic classes, queueing-based latency), documented with
   its assumptions.
+- An observation model that turns `NetworkState` into `Observation`
+  (delay, noise, missing values), with its own named RNG stream.
+- Payload schemas per `EventKind`.
 - The `Policy` protocol; `NoOp`, `StaticPriority` and `RuleBasedV1`.
 - `RuleBasedV1` must reproduce the V1 thresholds (latency > 20 ms,
   congestion > 60 %, coverage < 70 %, civilians > 500) and the
@@ -62,6 +94,8 @@ algorithms, the dashboard, pushing, a license.
 ## Phase 1D: Metrics, runner, CI (proposed)
 - KPI definitions (`docs/metrics.md`) with units and formulas, computed
   from traces.
+- Experiment config schema and loader (deferred from 1B), hashed with
+  `core.fingerprint`.
 - `python -m firenet.experiments run <config> --seed N` writes
   `metrics.csv`, `trace.jsonl` and `manifest.json` (git SHA, config hash,
   seed, versions).

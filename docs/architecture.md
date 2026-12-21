@@ -1,7 +1,8 @@
 # FireNet AI V2 Architecture
 
-Status: **accepted** (Phase 0 review). Only the package skeleton
-exists so far.
+Status: **accepted** (Phase 0 review). The `core` domain model is
+implemented (Phase 1B, see [core_domain.md](core_domain.md)); the other
+subpackages are still placeholders.
 
 ## Goals
 
@@ -49,7 +50,7 @@ statically on every test run.
 
 | Subpackage | Responsibility | May import | Planned phase |
 |---|---|---|---|
-| `core` | Domain types (State, Observation, Action), units, config, seeded RNG streams, trace schema | (nothing) | 1B |
+| `core` | Ground-truth state, scenario, policy observation, actions, events, seeded RNG streams, JSON serialization contract | (nothing) | 1B (done) |
 | `simulation` | Discrete-event clock (SimPy), scenario definitions, fire spread, mobility, traffic demand | `core` | 1C / 2 |
 | `network` | The system under control: `step(action) -> observation`, topology, capacity, QoS, edge sites, failure injection | `core`, `simulation` | 1C / 2 |
 | `policies` | `Policy` protocol; no-op, static-priority and `RuleBasedV1` baselines; later optimisation, RL and LLM agents | `core` | 1C, 4 |
@@ -65,6 +66,13 @@ statically on every test run.
   simulator or call an API directly. It receives an `Observation` and
   returns `Action`s. This keeps comparisons fair and makes policies testable
   without a simulator.
+- **Ground truth and observation are separate type hierarchies.**
+  `core.state` (`NetworkState` and its parts) is read only by `simulation`
+  and `network`; policies get `core.observation.Observation`, which cannot
+  reach any ground-truth type or field. Tests enforce this (see
+  [core_domain.md](core_domain.md#ground-truth-vs-observation-leakage-prevention)).
+- **All randomness comes from named streams.** `core.rng.RandomStreams`
+  derives one independent stream per consumer from a single root seed.
 - **CAMARA is a port, not a dependency.** The research loop runs against a
   mock backend whose effects are applied to the simulated network. A real
   HTTP client is a separate, opt-in adapter that can never be required for
@@ -90,6 +98,6 @@ its code:
 |---|---|
 | Eight-step wildfire storyline (`app.py:133-206`) | A scenario definition in `simulation` |
 | Threshold rules (`app.py:352-363`) | `policies.RuleBasedV1`, reproduced exactly and covered by a parity test, used as a **baseline** |
-| `add_event` / `add_api` logs | The structured trace schema in `core` |
+| `add_event` / `add_api` logs | `core.events.SimulationEvent` (versioned JSON trace records) |
 | Dashboard layout and CSS | A starting point for `dashboard` |
 | Hardcoded KPI values | **Not carried over.** KPIs are computed in `metrics`. |

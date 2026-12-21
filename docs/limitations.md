@@ -26,11 +26,34 @@ engine is rule-based. The Phase 0 audit recorded these specific limitations:
 These limitations are documented, not fixed: V1 is kept as the historical
 record of the original contribution.
 
-## V2, current state (Phase 1A)
+## V2, current state (Phase 1B)
 
-- **Nothing scientific is implemented yet.** There is no simulation engine,
-  network model, policy, CAMARA adapter, MCP server, metric or dashboard.
-  The repository makes no research claims.
+- **Only the domain model exists.** `firenet.core` defines and validates
+  data. There is still no simulation engine, network model, observation
+  model, policy, CAMARA adapter, MCP server, metric or dashboard. The
+  repository makes no research claims.
+- **The domain model encodes modelling choices that are not yet validated.**
+  - Flat local geometry and a circular incident zone.
+  - An internal four-level `Priority` scale that is not mapped to 3GPP
+    ARP or 5QI.
+  - Single-station service per flow (no multi-connectivity or handover
+    state).
+  - Edge capacity counted in sessions, not compute.
+  - The fields an observation exposes are a hypothesis about what network
+    exposure APIs provide, TODO(verify) against CAMARA in Phase 3.
+- **Flow loss and throughput are separate inputs.** No traffic or measurement
+  model yet links loss to demand and delivered throughput. The validator
+  checks bounds and service consistency, not physical calibration.
+- **Coverage is not enforced.** A flow may be served by a station whose
+  disc does not cover it; coverage belongs to the radio model.
+- **Event payload schemas are free-form JSON** until the simulator fixes
+  them per `EventKind` (Phase 1C).
+- **RNG reproducibility** is bit-exact only for a matching Python 3.12
+  interpreter and environment; Python guarantees only `random()` across versions.
+- **Leakage guards are structural.** They prevent ground truth from
+  reaching a policy *through types*. They cannot stop the network
+  environment from building an observation that copies ground truth too
+  faithfully; that is the observation model's responsibility (Phase 1C).
 - **Only the default development environment has been tested.** The
   optional dashboard dependencies are locked but were not installed.
 - **No license.** Ownership and permission must be confirmed first.

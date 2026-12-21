@@ -54,6 +54,10 @@ then `docs/architecture.md` and `docs/roadmap.md`.
   - `policies` and `metrics` import only `core`.
   - `experiments` is the only composition root.
   - `dashboard` is read-only and contains no simulation or decision logic.
+- Policies receive only `firenet.core.Observation`. Never pass ground truth
+  (`NetworkState`, `EmergencyScenario` or their parts) to a policy, and never
+  add a ground-truth field to an observation type
+  (see `docs/core_domain.md`).
 - Changing a layer dependency means updating `ALLOWED` in the test,
   `docs/architecture.md` and an ADR in `docs/adr/` together.
 - Code under `camara` and `mcp` must never perform real network I/O during
