@@ -4,11 +4,13 @@ FireNet AI V2 is a research framework for emergency network management that
 aims to be scientifically reproducible. It is being built on the
 `research/v2` branch, alongside the original V1 academic prototype.
 
-> **Status: Phase 1B (core domain model), in review.** The package
-> structure, tooling, documentation and the typed core domain model
-> (`firenet.core`) exist. There is **no simulation engine, network model,
-> policy, CAMARA adapter, MCP server or dashboard yet**, and the repository
-> therefore reports **no research results**.
+> **Status: Phase 1C (minimal SimPy environment and baseline policies), in
+> review.** The typed core model, an illustrative analytic network model, an
+> observation model, an action executor and three baseline policies run
+> headless on a deterministic SimPy clock. Parameters and scenarios are
+> **synthetic and illustrative, not calibrated**. There is no experiment
+> runner, KPI aggregation, CAMARA adapter, MCP server or dashboard, and the
+> repository reports **no research results**.
 
 ## V1 prototype (preserved)
 
@@ -23,6 +25,7 @@ for local environments, caches, builds and experiment outputs.
 | Document | Contents |
 |---|---|
 | [architecture.md](architecture.md) | The layered V2 architecture and its dependency rules |
+| [simulation_model.md](simulation_model.md) | Phase 1C model: formulas, assumptions, observation model, executor, trace payloads, V1 mapping |
 | [core_domain.md](core_domain.md) | The core domain model: units, invariants, leakage rules, RNG and serialization contract |
 | [research_questions.md](research_questions.md) | Research questions and hypotheses, with their validation status |
 | [limitations.md](limitations.md) | Known limitations of V1 and of the current V2 state |

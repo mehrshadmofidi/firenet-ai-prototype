@@ -8,8 +8,8 @@ at each gate.
 |---|---|---|
 | 0 | Repository audit and V2 proposal | Done, approved |
 | 1A | Project foundation | Done (`04ed2e4`) |
-| **1B** | **Core domain model** | **In review** |
-| 1C | Minimal SimPy environment and baseline policies | Proposed |
+| 1B | Core domain model | Done (`8e00e08`) |
+| **1C** | **Minimal SimPy environment and baseline policies** | **In review** |
 | 1D | Metrics, experiment runner, CI | Proposed |
 | 2 | Simulation fidelity | Planned |
 | 3 | CAMARA adapters | Planned |
@@ -38,7 +38,7 @@ at each gate.
 **Out of scope:** the simulation engine, MCP, CAMARA adapters, learning
 algorithms, the dashboard, pushing, a license.
 
-## Phase 1B: Core domain model (this phase)
+## Phase 1B: Core domain model
 
 **Scope:** standard-library, immutable, validated types in `firenet.core`:
 ground-truth network state (base stations, edge servers, traffic flows),
@@ -66,7 +66,7 @@ contract is in [core_domain.md](core_domain.md).
 - [x] `pytest`, `ruff check`, `ruff format --check` and `mypy --strict`
   pass; branch coverage of `firenet.core` is ≥ 90 %.
 - [x] No new dependencies; V1 files unchanged.
-- [ ] Codex review, then commit.
+- [x] Codex review, then commit (`8e00e08`).
 
 **Deferred from the original 1B proposal:** loading config files
 (YAML/TOML). YAML would need a new dependency, and the experiment config
@@ -77,19 +77,47 @@ requires the future config schema.
 **Out of scope:** the simulation engine, observation models, action effects,
 policies, KPIs, MCP, CAMARA, the dashboard, live integrations.
 
-## Phase 1C: Minimal environment and baselines (proposed)
-- A SimPy clock and a deliberately simple analytic network model (cells
-  with capacity, traffic classes, queueing-based latency), documented with
-  its assumptions.
-- An observation model that turns `NetworkState` into `Observation`
-  (delay, noise, missing values), with its own named RNG stream.
-- Payload schemas per `EventKind`.
-- The `Policy` protocol; `NoOp`, `StaticPriority` and `RuleBasedV1`.
-- `RuleBasedV1` must reproduce the V1 thresholds (latency > 20 ms,
-  congestion > 60 %, coverage < 70 %, civilians > 500) and the
-  deduplicated API plan, proven by a parity test.
-- **Acceptance:** the same seed gives an identical trace; actions change
-  the network state through the model, never through literals.
+## Phase 1C: Minimal environment and baselines (this phase)
+
+**Scope:** a deterministic SimPy clock; a documented analytic network model
+(finite capacity, strict-priority max-min allocation, M/M/1
+preemptive-priority latency, fluid overflow loss); an observation model
+with delay, noise and missing data on a named RNG stream; an action
+executor; versioned event payloads; the `Policy` protocol with the NoOp,
+StaticPriority and RuleBasedV1 baselines; a synthetic scenario and a
+headless demo. Details are in [simulation_model.md](simulation_model.md).
+
+**Acceptance criteria**
+- [x] Event order is deterministic (integer 1 ms ticks, total order). The
+  same seed gives byte-identical traces and ground truth; different seeds
+  directly change observation noise and missingness, which can change
+  policy decisions and subsequent ground truth.
+- [x] Effects reach ground truth only through the model. No performance
+  value is hardcoded, and overload, zero capacity and unserved flows never
+  yield NaN or infinity.
+- [x] Capacity conservation, priority competition, failed sites, edge
+  limits, hold expiry, repeated actions and rejections are tested.
+- [x] Observations never contain future or hidden ground truth (delay,
+  type-level and value-level tests). Missing data is `None`, never zero.
+- [x] Baselines receive identical exogenous inputs and identical noise draws
+  (common random numbers, verified by a mutation check).
+- [x] V1's thresholds match V1's own source on 1,080 boundary and 5,000
+  random cases. The partial V1-intent-to-V2-action mapping and the
+  unsupported intents are documented and tested.
+- [x] Every emitted event validates against payload version 1. Core
+  `SCHEMA_VERSION` is unchanged, and the incompatible core changes are
+  proposed, not implemented.
+- [x] pytest, coverage, ruff, ruff format, mypy strict and
+  `uv lock --check --offline` pass. The standard-library-only test run
+  passes, with SimPy tests skipped.
+- [ ] Codex review, then commit.
+
+**Proposed for later (needs approval; would bump core `SCHEMA_VERSION`):**
+`EventKind.ACTION_EXPIRED`, `EventKind.STATE_SAMPLED` (or a ground-truth
+trace file), and an observable coverage-quality field.
+
+**Out of scope:** the 1D experiment runner, formal KPIs, replications and
+statistics, CAMARA, MCP, learning, the dashboard, calibration.
 
 ## Phase 1D: Metrics, runner, CI (proposed)
 - KPI definitions (`docs/metrics.md`) with units and formulas, computed

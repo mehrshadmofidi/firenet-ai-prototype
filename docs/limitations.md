@@ -26,12 +26,35 @@ engine is rule-based. The Phase 0 audit recorded these specific limitations:
 These limitations are documented, not fixed: V1 is kept as the historical
 record of the original contribution.
 
-## V2, current state (Phase 1B)
+## V2, current state (Phase 1C)
 
-- **Only the domain model exists.** `firenet.core` defines and validates
-  data. There is still no simulation engine, network model, observation
-  model, policy, CAMARA adapter, MCP server, metric or dashboard. The
-  repository makes no research claims.
+- **The simulation is illustrative, not calibrated.** All parameters and the
+  synthetic scenario are stated assumptions (`docs/simulation_model.md` §8).
+  Outputs describe the model only; the repository makes no research claims,
+  and there is no KPI aggregation, replication or statistics yet.
+- **Simplified physics.**
+  - Disc coverage without path loss, interference or handover.
+  - A fluid, quasi-static model evaluated only at decision epochs.
+  - The M/M/1 preemptive-priority formula assumes Poisson arrivals and
+    exponential packet sizes.
+  - Loss is a fluid overflow approximation; buffer overflow below
+    saturation and transport-protocol reactions are ignored.
+  - Edge capacity is counted in sessions.
+  - A blocked flow and an out-of-coverage flow both appear as "unserved".
+- **Timing granularity.** Actions reach ground truth at the next epoch
+  (no actuation-delay model), and priority holds expire at epoch
+  granularity.
+- **Exogenous inputs are scripted.** Site status changes come from a fixed
+  schedule; there is no fire-spread model or stochastic failure process, and
+  demand is constant.
+- **RuleBasedV1 is not full V1 parity.** Coverage is unobservable, so the
+  coverage rule and V1's Edge Site Selection never trigger; V1's evacuation
+  alerts have no V2 action; information intents map to no action. Under the
+  illustrative parameters the latency floor (40 ms) is above V1's 20 ms
+  threshold, so QoD can fire frequently when latency is observed. Missing values and noise can suppress it.
+- **Trace limitations.** Hold expiry is encoded as
+  `action_applied` with origin `expiry`. Ground-truth snapshots are returned
+  in memory, not written as events.
 - **The domain model encodes modelling choices that are not yet validated.**
   - Flat local geometry and a circular incident zone.
   - An internal four-level `Priority` scale that is not mapped to 3GPP
@@ -46,14 +69,12 @@ record of the original contribution.
   checks bounds and service consistency, not physical calibration.
 - **Coverage is not enforced.** A flow may be served by a station whose
   disc does not cover it; coverage belongs to the radio model.
-- **Event payload schemas are free-form JSON** until the simulator fixes
-  them per `EventKind` (Phase 1C).
 - **RNG reproducibility** is bit-exact only for a matching Python 3.12
   interpreter and environment; Python guarantees only `random()` across versions.
-- **Leakage guards are structural.** They prevent ground truth from
-  reaching a policy *through types*. They cannot stop the network
-  environment from building an observation that copies ground truth too
-  faithfully; that is the observation model's responsibility (Phase 1C).
+- **Leakage guards are structural plus model-level.** Types keep ground
+  truth from reaching policies. The observation model adds delay, noise and
+  missingness, and omits hidden fields. Flow positions are perturbed but always available. Exact infrastructure and detected incident geometry are assumed public. However, the observation's *content* (which quantities an operator
+  could obtain) remains a hypothesis to verify against CAMARA (Phase 3).
 - **Only the default development environment has been tested.** The
   optional dashboard dependencies are locked but were not installed.
 - **No license.** Ownership and permission must be confirmed first.

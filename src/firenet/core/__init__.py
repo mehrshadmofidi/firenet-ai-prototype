@@ -35,6 +35,7 @@ from firenet.core.observation import (
     ObservedFlow,
     ObservedStation,
 )
+from firenet.core.policy import Policy
 from firenet.core.rng import MAX_SEED, RandomStreams, derive_seed
 from firenet.core.scenario import EmergencyScenario
 from firenet.core.serialization import (
@@ -70,6 +71,7 @@ __all__ = [
     "ObservedEdgeServer",
     "ObservedFlow",
     "ObservedStation",
+    "Policy",
     "Position",
     "PrioritizeFlow",
     "Priority",

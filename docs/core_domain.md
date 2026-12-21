@@ -176,7 +176,18 @@ Phase 3 work and is not claimed here.
   values or the encoding rules must bump `SCHEMA_VERSION`. Readers reject
   versions they do not support.
 
-## Not in Phase 1B
+## Additions in Phase 1C (no schema change)
 
-Simulation logic, observation models (noise and delay), action effects,
-policies, KPI definitions, config file loading, and CAMARA or MCP mappings.
+- `core.policy.Policy`: the decision-policy protocol (`name`, and
+  `decide(Observation) -> Sequence[NetworkAction]`). It is typing only and
+  adds no serialized type.
+- Event **payload** contents are now fixed by `firenet.network.trace`
+  (payload version 1, carried in each payload as `payload_version`). The
+  core envelope and `SCHEMA_VERSION` are unchanged. Proposed incompatible
+  core changes are listed in [simulation_model.md](simulation_model.md) §6.
+
+## Not in the core model
+
+Simulation logic, observation models, action effects, policies, KPI
+definitions, config file loading, and CAMARA or MCP mappings live in other
+layers (see [simulation_model.md](simulation_model.md)).

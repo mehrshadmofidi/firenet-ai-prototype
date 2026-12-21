@@ -2,8 +2,9 @@
 
 A trace is a sequence of events with consecutive ``sequence`` numbers
 starting at 0 and non-decreasing ``time_s``. ``payload`` holds
-event-specific JSON data; its per-kind schemas are fixed when the
-simulator emits them (Phase 1C) and are versioned by ``SCHEMA_VERSION``.
+event-specific JSON data. Its per-kind contents are defined by the emitting
+layer and versioned by a ``payload_version`` key inside the payload
+(``firenet.network.trace``); ``SCHEMA_VERSION`` versions this envelope.
 """
 
 import json

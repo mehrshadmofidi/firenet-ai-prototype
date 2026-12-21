@@ -5,5 +5,5 @@ manifest (git SHA, config hash, seed, package versions) for each run.
 
 Layering rule: the composition root, so it may import any ``firenet``
 subpackage except ``firenet.dashboard``.
-Status: placeholder, no implementation yet.
+Status: Phase 1C illustrative demo only.
 """

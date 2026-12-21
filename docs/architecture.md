@@ -1,8 +1,10 @@
 # FireNet AI V2 Architecture
 
-Status: **accepted** (Phase 0 review). The `core` domain model is
-implemented (Phase 1B, see [core_domain.md](core_domain.md)); the other
-subpackages are still placeholders.
+Status: **accepted** (Phase 0 review). Implemented so far: the `core`
+domain model (Phase 1B, [core_domain.md](core_domain.md)) and a minimal,
+illustrative closed loop in `simulation`, `network`, `policies` and an
+`experiments` demo (Phase 1C, [simulation_model.md](simulation_model.md)).
+`camara`, `mcp`, `metrics` and `dashboard` are placeholders.
 
 ## Goals
 
@@ -51,13 +53,13 @@ statically on every test run.
 | Subpackage | Responsibility | May import | Planned phase |
 |---|---|---|---|
 | `core` | Ground-truth state, scenario, policy observation, actions, events, seeded RNG streams, JSON serialization contract | (nothing) | 1B (done) |
-| `simulation` | Discrete-event clock (SimPy), scenario definitions, fire spread, mobility, traffic demand | `core` | 1C / 2 |
-| `network` | The system under control: `step(action) -> observation`, topology, capacity, QoS, edge sites, failure injection | `core`, `simulation` | 1C / 2 |
-| `policies` | `Policy` protocol; no-op, static-priority and `RuleBasedV1` baselines; later optimisation, RL and LLM agents | `core` | 1C, 4 |
+| `simulation` | Deterministic SimPy clock (1 ms integer ticks), exogenous site-status schedules, synthetic scenarios; later fire spread, mobility, traffic | `core` | 1C (done: minimal), 2 |
+| `network` | The system under control: analytic network model, observation model, action executor, trace payload contracts, `run_episode` | `core`, `simulation` | 1C (done: minimal), 2 |
+| `policies` | NoOp, StaticPriority and RuleBasedV1 (exact V1 rules plus a partial V2 action mapping); later optimisation, RL and LLM agents. The `Policy` protocol itself lives in `core.policy`. | `core` | 1C (done), 4 |
 | `camara` | CAMARA API ports, versioned request/response models, a mock backend bound to `network`, and later an opt-in HTTP client | `core`, `network` | 3 |
 | `mcp` | MCP server exposing CAMARA ports as agent tools | `core`, `camara` | 4 |
 | `metrics` | KPI definitions with units and formulas, trace collectors, statistics (confidence intervals) | `core` | 1D |
-| `experiments` | The composition root: config-driven runner, CLI, run manifests | everything except `dashboard` | 1D |
+| `experiments` | The composition root: config-driven runner, CLI, run manifests. Phase 1C adds only an illustrative demo (`experiments.demo`). | everything except `dashboard` | 1C (demo), 1D |
 | `dashboard` | Streamlit UI that reads results and traces; contains no logic | `core`, `metrics` | 5 |
 
 ### Key design decisions
@@ -73,6 +75,17 @@ statically on every test run.
   [core_domain.md](core_domain.md#ground-truth-vs-observation-leakage-prevention)).
 - **All randomness comes from named streams.** `core.rng.RandomStreams`
   derives one independent stream per consumer from a single root seed.
+- **The policy contract lives in `core`.** `core.policy.Policy` (receives an
+  `Observation`, returns actions) is shared by `network`, which calls
+  policies, and `policies`, which implements them, without either importing
+  the other.
+- **Closed loop with equivalent inputs.** `network.run_episode` drives a
+  pure model on a deterministic SimPy clock. Exogenous inputs and the
+  observation-noise draw sequence do not depend on the policy (common random
+  numbers), so baselines are compared on identical external conditions (see
+  [simulation_model.md](simulation_model.md)).
+- **Trace payloads are versioned separately.** Event payloads carry
+  `payload_version` (`network.trace`) on top of the unchanged core envelope.
 - **CAMARA is a port, not a dependency.** The research loop runs against a
   mock backend whose effects are applied to the simulated network. A real
   HTTP client is a separate, opt-in adapter that can never be required for

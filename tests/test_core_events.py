@@ -34,7 +34,7 @@ class SimulationEventTest(unittest.TestCase):
             time_s=0.0,
             kind=EventKind.ACTION_REQUESTED,
             entity_id=None,
-            payload=source,  # type: ignore[arg-type]
+            payload=source,
         )
         self.assertEqual(record.payload, {"ids": ("a", "b"), "priority": 2, "x": 0.0})
         source["ids"] = "mutated"
