@@ -1,5 +1,8 @@
 # Development Roadmap
 
+See the [phase handoff](phase_handoff.md) for the current base commit,
+review findings and outstanding approvals.
+
 Each phase ends with a review gate. Work on the next phase starts only after
 explicit approval. Sub-phases after 1A are **proposals** and may be revised
 at each gate.
@@ -10,8 +13,12 @@ at each gate.
 | 1A | Project foundation | Done (`04ed2e4`) |
 | 1B | Core domain model | Done (`8e00e08`) |
 | 1C | Minimal SimPy environment and baseline policies | Done (`8d35420`) |
-| **1D** | **Metrics, experiment runner, CI** | **In review** |
-| 2 | Simulation fidelity | Planned |
+| 1D | Metrics, experiment runner, CI | Done (`58769dd`, CI run 50855954031 passed) |
+| 2A | Scientific model design and fidelity planning | Design approved ([phase2a_design.md](phase2a_design.md)) |
+| **2B** | **Stochastic exogenous realizations, site failure and repair** | **Approved** |
+| 2C | Wildfire progression and backhaul | Planned (approved design) |
+| 2D | Dynamic traffic, sessions and mobility | Planned (approved design) |
+| 2E | Radio coverage and statistical protocol | Planned (approved design) |
 | 3 | CAMARA adapters | Planned |
 | 4 | MCP server and agent policies | Planned |
 | 5 | Experiment campaigns and V2 dashboard | Planned |
@@ -120,7 +127,7 @@ an observable coverage-quality field.
 **Out of scope:** the 1D experiment runner, formal KPIs, replications and
 statistics, CAMARA, MCP, learning, the dashboard, calibration.
 
-## Phase 1D: Metrics, experiment runner and CI (this phase)
+## Phase 1D: Metrics, experiment runner and CI (done, `58769dd`)
 
 **Scope:**
 - formal metric definitions with tested aggregators
@@ -161,17 +168,66 @@ The protocol is in [experiment_protocol.md](experiment_protocol.md).
   `policies` and `metrics` (CI gate).
 - [x] V1 files, `uv.lock` and core `SCHEMA_VERSION = 1` are unchanged; no
   new dependencies.
-- [ ] Codex review, then commit. The CI workflow runs remotely only after
-  push approval.
+- [x] Codex review, then commit (`58769dd`). GitHub Actions run 50855954031
+  on `58769dd` passed.
 
 **Out of scope:** Phase 2 fidelity, calibration, campaigns with enough
 replications for evidence, CAMARA, MCP, adaptive or learning policies, the
 dashboard.
 
+## Phase 2A: Scientific model design (design approved)
+
+Design and literature report only, no code. The approved design, the
+staged SimPy-first approach with an optional 5G-LENA validation track, and
+the parameter-basis tags are in [phase2a_design.md](phase2a_design.md). The
+status of every source is in
+[literature/source_register.md](literature/source_register.md).
+
+## Phase 2B: Stochastic exogenous realizations, site failure and repair (this phase)
+
+**Scope:**
+- one `ExogenousRealization` per replication, generated before any episode
+  from the configuration and the replication seed, and consumed by every
+  policy of that replication;
+- per-entity random streams whose names pass the core stream-name check;
+- an alternating renewal model of equipment failure and repair, with
+  optional grid-power interruptions and a fixed battery autonomy
+  ([simulation_model.md](simulation_model.md) section 9);
+- config version 2 (`[exogenous]`), manifest version 2 with
+  `exogenous.jsonl`, and a version-aware path that still verifies Phase 1D
+  (manifest version 1) runs.
+
+**Acceptance criteria**
+- [x] Realizations are deterministic, differ between seeds and are
+  identical for every policy of a replication (spy test; trace check in
+  `verify`).
+- [x] Stream isolation: adding a site or enabling another process never
+  changes a site's draws; derivation pinned by known answers.
+- [x] Exponential timing matches analytical expectations with fixed seeds
+  and model-derived tolerances (mean, KS, long-run unavailability, battery
+  depletion probability).
+- [x] Competing failures, repair conditions, censoring, the 1 ms grid and
+  the horizon boundaries are tested on hand timelines.
+- [x] `verify` regenerates every realization and checks its fingerprint;
+  rehashed edits of `exogenous.jsonl` are detected.
+- [x] A genuine run directory written by `58769dd` verifies (stored
+  manifest and config; the other files rebuilt), and version 1 configs
+  reproduce the Phase 1D bytes.
+- [x] Core `SCHEMA_VERSION = 1`, V1 files and `uv.lock` unchanged; no new
+  dependencies; every failure parameter labelled illustrative.
+- [x] Codex review and maintainer approval for the Phase 2B commit.
+
+**Out of scope (deferred):** fire-dependent hazards and physical backhaul
+(2C); dynamic demand denominators, sessions and mobility (2D); radio
+coverage (2E). Blocked and disconnected keep their Phase 1D meaning: a
+failed site is not live, so its flows are disconnected or attach elsewhere,
+exactly as for scripted failures.
+
 ## Later phases (summary)
-- **2: Simulation fidelity.** Fire spread, mobility, site and backhaul
-  failures, demand surges; calibrated against the literature; a decision on
-  ns-3 co-simulation (new ADR).
+- **2C to 2E: Simulation fidelity.** As designed in
+  [phase2a_design.md](phase2a_design.md). Primary sources marked
+  `TODO(verify)` in the source register are fetched before their models are
+  used.
 - **3: CAMARA.** Models taken from pinned official OpenAPI specs, contract
   tests, a mock backend bound to the environment, an opt-in sandbox client.
 - **4: MCP and agents.** An MCP server over the CAMARA ports, an LLM agent

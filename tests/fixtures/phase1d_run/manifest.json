@@ -1,0 +1,96 @@
+{
+  "artifacts": {
+    "config.json": {
+      "bytes": 6080,
+      "sha256": "sha256:ab1239d035f067a5e8a97f34fd035548cd272bcce5f195a4f3ed5024d0cc474c"
+    },
+    "ground_truth.jsonl": {
+      "bytes": 94029,
+      "sha256": "sha256:9858809cca0440004012b80bbd2b075ddd2cc6fb4456271c4a036c66f3b2bcf0"
+    },
+    "metrics.csv": {
+      "bytes": 89469,
+      "sha256": "sha256:5cc88dfb6cede95c68af022ae304e3ad49160f3aea8872737e2c0581ca15e6f5"
+    },
+    "scenario.json": {
+      "bytes": 4570,
+      "sha256": "sha256:138099c7e9a50f6c07621bac8f763e3ca7b6ea1daecbddcd69b2df6468f378a5"
+    },
+    "schedule.json": {
+      "bytes": 239,
+      "sha256": "sha256:044fac5f9a0164605c65dbb11514a9abb2d8bb5dc0ac7fc3cc02199d6653e550"
+    },
+    "summary.json": {
+      "bytes": 434406,
+      "sha256": "sha256:7e512cacdfd48e688272c679393aba5be2671fc96949a5379fee76c34af95d5d"
+    },
+    "trace.jsonl": {
+      "bytes": 134945,
+      "sha256": "sha256:37a867bf2118be6c6e829db4339d9eb33b55ecc7914cc74089da537e54e165cb"
+    }
+  },
+  "config_sha256": "sha256:ab1239d035f067a5e8a97f34fd035548cd272bcce5f195a4f3ed5024d0cc474c",
+  "determinism": {
+    "byte_identical": [
+      "config.json",
+      "scenario.json",
+      "schedule.json",
+      "trace.jsonl",
+      "ground_truth.jsonl",
+      "metrics.csv",
+      "summary.json"
+    ],
+    "conditions": "same configuration, root seed, source tree (git commit and diff) and Python/dependency environment",
+    "excluded": [
+      "manifest.json"
+    ]
+  },
+  "disclaimer": "Outputs describe the FireNet simulation model under illustrative, uncalibrated assumptions. They are not measurements of, or claims about, any real network, and are not operational emergency guidance.",
+  "experiment_id": "phase1d-compat-fixture",
+  "format_versions": {
+    "config_version": 1,
+    "core_schema_version": 1,
+    "ground_truth_version": 1,
+    "metrics_csv_version": 1,
+    "metrics_version": 1,
+    "payload_version": 1,
+    "summary_version": 1,
+    "trace_artifact_version": 1
+  },
+  "manifest_version": 1,
+  "policies": [
+    "no-op",
+    "static-priority",
+    "rule-based-v1"
+  ],
+  "provenance": {
+    "command": [
+      "python -m firenet.experiments",
+      "run",
+      "fixture.toml",
+      "--seed",
+      "2024"
+    ],
+    "created_utc": "2026-12-21T17:33:59+00:00",
+    "git": {
+      "available": false,
+      "reason": "CalledProcessError"
+    },
+    "packages": {
+      "firenet": "0.1.0.dev0",
+      "simpy": "4.1.2"
+    },
+    "platform": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+    "python": {
+      "implementation": "CPython",
+      "version": "3.12.16"
+    },
+    "uv_lock_sha256": null
+  },
+  "replication_seeds": [
+    7993268410979100684,
+    16340200651744747053
+  ],
+  "replications": 2,
+  "root_seed": 2024
+}

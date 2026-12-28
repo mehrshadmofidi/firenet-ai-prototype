@@ -7,7 +7,9 @@ A run directory contains:
                        the config hash)
 ``scenario.json``      core envelope of the scenario (``core.dumps``; its
                        SHA-256 is the scenario fingerprint)
-``schedule.json``      core envelope of the exogenous schedule
+``schedule.json``      core envelope of the *scripted* exogenous schedule
+``exogenous.jsonl``    header line, then the exogenous realization of each
+                       replication with its fingerprint (manifest version 2)
 ``trace.jsonl``        header line, then one line per event per episode
 ``ground_truth.jsonl`` header line, then one line per ground-truth sample
 ``metrics.csv``        one row per episode and metric (long format)
@@ -19,6 +21,11 @@ Every file except ``manifest.json`` is **byte-identical** for the same
 configuration, root seed, source tree and Python/dependency environment.
 ``manifest.json`` adds a timestamp and machine details and is excluded from
 that guarantee. Formats are specified in ``docs/experiment_protocol.md``.
+
+**Versions.** New runs are written with manifest version 2. Manifest version
+1 (Phase 1D, no ``exogenous.jsonl``) is still verified: :func:`verify_run`
+reads the manifest version first and replays the run in that layout, which
+is defined only for version 1 configurations (schedule mode).
 """
 
 import csv
@@ -38,10 +45,13 @@ from typing import Any, Final, cast
 
 from firenet.core import (
     SCHEMA_VERSION,
+    EventKind,
     JSONObject,
     JSONValue,
     check_event_order,
     dumps,
+    fingerprint,
+    from_envelope,
     to_envelope,
 )
 from firenet.experiments.config import canonical_json, normalized_config, parse_config, sha256_text
@@ -58,15 +68,19 @@ from firenet.metrics import (
 )
 from firenet.metrics.statistics import STATISTICS_METHOD, Description
 from firenet.network import PAYLOAD_VERSION, validate_payload
+from firenet.simulation import REALIZATION_VERSION, ExogenousMode, ExogenousRealization
 
-MANIFEST_VERSION: Final = 1
+MANIFEST_VERSION: Final = 2  # written by this version; 1 is still verified
+SUPPORTED_MANIFEST_VERSIONS: Final = (1, 2)
+EXOGENOUS_ARTIFACT_VERSION: Final = 1
 TRACE_ARTIFACT_VERSION: Final = 1
 GROUND_TRUTH_VERSION: Final = 1
 METRICS_CSV_VERSION: Final = 1
 SUMMARY_VERSION: Final = 1
 
 MANIFEST: Final = "manifest.json"
-DETERMINISTIC_ARTIFACTS: Final = (
+EXOGENOUS: Final = "exogenous.jsonl"
+_LAYOUT_V1: Final = (
     "config.json",
     "scenario.json",
     "schedule.json",
@@ -74,6 +88,17 @@ DETERMINISTIC_ARTIFACTS: Final = (
     "ground_truth.jsonl",
     "metrics.csv",
     "summary.json",
+)
+#: Deterministic files per manifest version.
+LAYOUTS: Final[dict[int, tuple[str, ...]]] = {
+    1: _LAYOUT_V1,
+    2: (*_LAYOUT_V1[:3], EXOGENOUS, *_LAYOUT_V1[3:]),
+}
+DETERMINISTIC_ARTIFACTS: Final = LAYOUTS[MANIFEST_VERSION]
+STREAM_DERIVATION: Final = (
+    "per site and process: RandomStreams(derive_seed(replication_seed, "
+    "'exogenous.<process>.<site_kind>')).stream(site_id); processes: equipment-failure, "
+    "equipment-repair, power-interruption, power-restoration"
 )
 METRICS_CSV_COLUMNS: Final = (
     "policy",
@@ -272,8 +297,55 @@ def _interval_kind(sample: StateSample, interval_ms: int) -> str:
     return "full" if weight == interval_ms else "partial"
 
 
-def render_artifacts(run: ExperimentRun) -> dict[str, bytes]:
-    """All deterministic artifacts of a run, as bytes."""
+def _check_layout(run: ExperimentRun, manifest_version: int) -> tuple[str, ...]:
+    if type(manifest_version) is not int or manifest_version not in SUPPORTED_MANIFEST_VERSIONS:
+        raise VerificationError(f"unsupported manifest version {manifest_version!r}")
+    if manifest_version == 1 and (
+        run.config.config_version != 1
+        or any(r.mode is not ExogenousMode.SCHEDULE for r in run.realizations)
+    ):
+        raise VerificationError("manifest version 1 holds only version 1 (schedule mode) configs")
+    if len(run.realizations) != len(run.replication_seeds):
+        raise VerificationError("one exogenous realization per replication is required")
+    return LAYOUTS[manifest_version]
+
+
+def exogenous_records(run: ExperimentRun, config_hash: str) -> list[JSONObject]:
+    """Header plus one record per replication: realization, fingerprints, seed."""
+    records: list[JSONObject] = [
+        {
+            "record": "header",
+            "artifact": "firenet.exogenous",
+            "exogenous_artifact_version": EXOGENOUS_ARTIFACT_VERSION,
+            "realization_version": REALIZATION_VERSION,
+            "core_schema_version": SCHEMA_VERSION,
+            "experiment_id": run.config.experiment_id,
+            "config_sha256": config_hash,
+            "root_seed": run.root_seed,
+            "mode": run.config.exogenous.mode.value,
+            "stream_derivation": STREAM_DERIVATION,
+            "parameter_basis": "illustrative: no failure, repair or power parameter is calibrated",
+        }
+    ]
+    for realization, seed in zip(run.realizations, run.replication_seeds, strict=True):
+        records.append(
+            {
+                "record": "realization",
+                "replication": realization.replication,
+                "seed": seed,
+                "realization_fingerprint": fingerprint(realization),
+                "schedule_fingerprint": fingerprint(realization.schedule()),
+                "realization": to_envelope(realization),
+            }
+        )
+    return records
+
+
+def render_artifacts(
+    run: ExperimentRun, *, manifest_version: int = MANIFEST_VERSION
+) -> dict[str, bytes]:
+    """All deterministic artifacts of a run, as bytes, in the layout of ``manifest_version``."""
+    layout = _check_layout(run, manifest_version)
     config = run.config
     config_text = canonical_json(normalized_config(config))
     config_hash = sha256_text(config_text)
@@ -352,7 +424,9 @@ def render_artifacts(run: ExperimentRun) -> dict[str, bytes]:
         "metrics.csv": render_metrics_csv(metrics),
         "summary.json": _pretty_json(summary),
     }
-    return {name: texts[name].encode("utf-8") for name in DETERMINISTIC_ARTIFACTS}
+    if EXOGENOUS in layout:
+        texts[EXOGENOUS] = _jsonl(exogenous_records(run, config_hash))
+    return {name: texts[name].encode("utf-8") for name in layout}
 
 
 def _sha256(data: bytes) -> str:
@@ -360,33 +434,41 @@ def _sha256(data: bytes) -> str:
 
 
 def build_manifest(
-    run: ExperimentRun, files: Mapping[str, bytes], provenance: JSONObject
+    run: ExperimentRun,
+    files: Mapping[str, bytes],
+    provenance: JSONObject,
+    *,
+    manifest_version: int = MANIFEST_VERSION,
 ) -> JSONObject:
+    layout = _check_layout(run, manifest_version)
     config = run.config
-    return {
-        "manifest_version": MANIFEST_VERSION,
+    versions: JSONObject = {
+        "core_schema_version": SCHEMA_VERSION,
+        "payload_version": PAYLOAD_VERSION,
+        "trace_artifact_version": TRACE_ARTIFACT_VERSION,
+        "ground_truth_version": GROUND_TRUTH_VERSION,
+        "metrics_version": METRICS_VERSION,
+        "metrics_csv_version": METRICS_CSV_VERSION,
+        "summary_version": SUMMARY_VERSION,
+        "config_version": config.config_version,
+    }
+    if manifest_version >= 2:
+        versions["exogenous_artifact_version"] = EXOGENOUS_ARTIFACT_VERSION
+        versions["realization_version"] = REALIZATION_VERSION
+    manifest: JSONObject = {
+        "manifest_version": manifest_version,
         "experiment_id": config.experiment_id,
         "config_sha256": _sha256(files["config.json"]),
         "root_seed": run.root_seed,
         "replications": config.replications,
         "replication_seeds": list(run.replication_seeds),
         "policies": list(config.policy_names),
-        "format_versions": {
-            "core_schema_version": SCHEMA_VERSION,
-            "payload_version": PAYLOAD_VERSION,
-            "trace_artifact_version": TRACE_ARTIFACT_VERSION,
-            "ground_truth_version": GROUND_TRUTH_VERSION,
-            "metrics_version": METRICS_VERSION,
-            "metrics_csv_version": METRICS_CSV_VERSION,
-            "summary_version": SUMMARY_VERSION,
-            "config_version": config.config_version,
-        },
+        "format_versions": versions,
         "artifacts": {
-            name: {"sha256": _sha256(files[name]), "bytes": len(files[name])}
-            for name in DETERMINISTIC_ARTIFACTS
+            name: {"sha256": _sha256(files[name]), "bytes": len(files[name])} for name in layout
         },
         "determinism": {
-            "byte_identical": list(DETERMINISTIC_ARTIFACTS),
+            "byte_identical": list(layout),
             "excluded": [MANIFEST],
             "conditions": "same configuration, root seed, source tree (git commit and diff) "
             "and Python/dependency environment",
@@ -394,6 +476,9 @@ def build_manifest(
         "provenance": provenance,
         "disclaimer": DISCLAIMER,
     }
+    if manifest_version >= 2:
+        manifest["exogenous_mode"] = config.exogenous.mode.value
+    return manifest
 
 
 # -- writing ------------------------------------------------------------------
@@ -488,7 +573,60 @@ def _require(condition: bool, message: str) -> None:
         raise VerificationError(message)
 
 
-def _verify_contents(files: dict[str, bytes], manifest: dict[str, Any]) -> None:
+def _check_exogenous(files: dict[str, bytes], replay: ExperimentRun) -> None:
+    """The stored realizations equal the regenerated ones, and every episode consumed them."""
+    lines = files[EXOGENOUS].decode("utf-8").splitlines()
+    _require(len(lines) == len(replay.realizations) + 1, "exogenous record count mismatch")
+    for line, expected in zip(lines[1:], replay.realizations, strict=True):
+        record = strict_json(line)
+        _require(record.get("record") == "realization", "exogenous record kind")
+        stored = from_envelope(record["realization"], ExogenousRealization)
+        _require(
+            record["realization_fingerprint"] == fingerprint(stored),
+            f"replication {expected.replication}: realization fingerprint does not match content",
+        )
+        _require(
+            stored == expected,
+            f"replication {expected.replication}: realization differs from regeneration",
+        )
+        _require(
+            record["schedule_fingerprint"] == fingerprint(stored.schedule()),
+            f"replication {expected.replication}: schedule fingerprint mismatch",
+        )
+    starts = []
+    for line in files["trace.jsonl"].decode("utf-8").splitlines()[1:]:
+        record = strict_json(line)
+        event = record["event"]["data"]
+        if event["kind"] == EventKind.SCENARIO_STARTED.value:
+            payload = event["payload"]
+            starts.append(
+                (
+                    record["replication"],
+                    record["policy"],
+                    record["seed"],
+                    payload["policy"],
+                    payload["seed"],
+                    payload["schedule_fingerprint"],
+                )
+            )
+    expected_starts = []
+    for realization in replay.realizations:
+        schedule_hash = fingerprint(realization.schedule())
+        for policy in replay.config.policy_names:
+            expected_starts.append(
+                (
+                    realization.replication,
+                    policy,
+                    realization.seed,
+                    policy,
+                    realization.seed,
+                    schedule_hash,
+                )
+            )
+    _require(starts == expected_starts, "episode policy, seed or schedule mismatch")
+
+
+def _verify_contents(files: dict[str, bytes], manifest: dict[str, Any], version: int) -> None:
     """Replay the validated configuration and compare every deterministic byte."""
     data = strict_json(files["config.json"].decode("utf-8"))
     config = parse_config(data, normalized=True)
@@ -507,39 +645,51 @@ def _verify_contents(files: dict[str, bytes], manifest: dict[str, Any]) -> None:
         for event in episode.result.events:
             validate_payload(event)
         check_episode(episode.samples, config.scenario.duration_s)
-    for name, expected in render_artifacts(replay).items():
+    if EXOGENOUS in files:
+        _check_exogenous(files, replay)
+    for name, expected in render_artifacts(replay, manifest_version=version).items():
         _require(files[name] == expected, f"{name} differs from recomputation")
     provenance = manifest["provenance"]
     _require(isinstance(provenance, dict), "invalid provenance")
     validate_provenance(provenance)
-    expected_manifest = build_manifest(replay, files, provenance)
+    expected_manifest = build_manifest(replay, files, provenance, manifest_version=version)
     _require(
         canonical_json(expected_manifest) == canonical_json(manifest), "manifest metadata mismatch"
     )
 
 
 def verify_run(directory: Path) -> list[str]:
-    """Verify local replay consistency. An unsigned manifest cannot prove origin."""
+    """Verify local replay consistency. An unsigned manifest cannot prove origin.
+
+    The manifest version selects the expected layout (version 1: Phase 1D,
+    version 2: with ``exogenous.jsonl``); the run is then replayed in that layout.
+    """
     try:
         _safe_path(directory)
-        expected = {*DETERMINISTIC_ARTIFACTS, MANIFEST}
-        if {path.name for path in directory.iterdir()} != expected:
-            return ["file set differs from required artifacts"]
-        for name in sorted(expected):
-            path = directory / name
-            if path.is_symlink() or not path.is_file():
-                return [f"{name}: expected a regular file"]
+        manifest_path = directory / MANIFEST
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            return [f"{MANIFEST}: expected a regular file"]
         try:
-            manifest = strict_json((directory / MANIFEST).read_text(encoding="utf-8"))
+            manifest = strict_json(manifest_path.read_text(encoding="utf-8"))
         except (ValueError, VerificationError) as exc:
             return [f"{MANIFEST}: unreadable: {exc}"]
         _require(isinstance(manifest, dict), "invalid manifest")
-        files = {name: (directory / name).read_bytes() for name in DETERMINISTIC_ARTIFACTS}
+        version = manifest.get("manifest_version")
+        if type(version) is not int or version not in SUPPORTED_MANIFEST_VERSIONS:
+            return [f"{MANIFEST}: unsupported manifest_version {version!r}"]
+        layout = LAYOUTS[version]
+        if {path.name for path in directory.iterdir()} != {*layout, MANIFEST}:
+            return ["file set differs from required artifacts"]
+        for name in layout:
+            path = directory / name
+            if path.is_symlink() or not path.is_file():
+                return [f"{name}: expected a regular file"]
+        files = {name: (directory / name).read_bytes() for name in layout}
         for name, data in files.items():
             entry = manifest["artifacts"][name]
             if entry != {"sha256": _sha256(data), "bytes": len(data)}:
                 return [f"{name}: hash or size differs from the manifest"]
-        _verify_contents(files, manifest)
+        _verify_contents(files, manifest, version)
     except Exception as exc:
         return [f"content check failed: {type(exc).__name__}: {exc}"]
     return []

@@ -1,4 +1,9 @@
-"""Strict, validated TOML experiment configuration (``config_version = 1``).
+"""Strict, validated TOML experiment configuration (``config_version`` 1 or 2).
+
+Version 2 (Phase 2B) adds one required table, ``[exogenous]``, holding the
+stochastic failure/repair groups (an empty ``failure_groups`` array keeps
+the deterministic schedule mode). Version 1 files stay valid, and their
+normalized form and hash are unchanged.
 
 The file states everything an experiment depends on apart from the root
 seed: the scenario (topology, flows, incident), the exogenous schedule, the
@@ -56,9 +61,20 @@ from firenet.policies import (
     RuleBasedV1Policy,
     StaticPriorityPolicy,
 )
-from firenet.simulation import ExogenousSchedule, SiteKind, SiteStatusChange, flow_spec
+from firenet.simulation import (
+    EquipmentFailureModel,
+    ExogenousModel,
+    ExogenousSchedule,
+    FailureGroup,
+    ParameterBasis,
+    PowerInterruptionModel,
+    SiteKind,
+    SiteStatusChange,
+    flow_spec,
+)
 
-CONFIG_VERSION: Final = 1
+CONFIG_VERSION: Final = 2  # the newest version; new files should use it
+SUPPORTED_CONFIG_VERSIONS: Final = (1, 2)
 MAX_REPLICATIONS: Final = 10_000
 
 
@@ -161,10 +177,16 @@ class ExperimentConfig:
     schedule: ExogenousSchedule
     environment: EnvironmentConfig
     policies: tuple[PolicySpec, ...]
+    exogenous: ExogenousModel
 
     def __post_init__(self) -> None:
-        if type(self.config_version) is not int or self.config_version != CONFIG_VERSION:
-            raise ConfigError(f"config_version: only {CONFIG_VERSION} is supported")
+        if (
+            type(self.config_version) is not int
+            or self.config_version not in SUPPORTED_CONFIG_VERSIONS
+        ):
+            raise ConfigError(f"config_version: only {list(SUPPORTED_CONFIG_VERSIONS)} supported")
+        if self.config_version == 1 and self.exogenous.failure_groups:
+            raise ConfigError("exogenous: stochastic failures need config_version 2")
         try:
             check_identifier("config", "experiment_id", self.experiment_id)
         except ValidationError as exc:
@@ -186,6 +208,10 @@ class ExperimentConfig:
             self.schedule.check_against(self.scenario)
         except ValidationError as exc:
             raise ConfigError(f"schedule: {exc}") from None
+        try:
+            self.exogenous.check_against(self.scenario, self.schedule)
+        except ValidationError as exc:
+            raise ConfigError(f"exogenous: {exc}") from None
 
     @property
     def policy_names(self) -> tuple[str, ...]:
@@ -193,8 +219,11 @@ class ExperimentConfig:
 
 
 def normalized_config(config: ExperimentConfig) -> JSONObject:
-    """The complete configuration as plain JSON, independent of TOML formatting."""
-    return {
+    """The complete configuration as plain JSON, independent of TOML formatting.
+
+    A version 1 config has no ``exogenous`` key, so its hash is the Phase 1D hash.
+    """
+    normalized: JSONObject = {
         "config_version": config.config_version,
         "experiment_id": config.experiment_id,
         "description": config.description,
@@ -209,6 +238,9 @@ def normalized_config(config: ExperimentConfig) -> JSONObject:
         "environment": to_json_dict(config.environment),
         "policies": cast(list[JSONValue], [policy_json(spec) for spec in config.policies]),
     }
+    if config.config_version >= 2:
+        normalized["exogenous"] = to_json_dict(config.exogenous)
+    return normalized
 
 
 def config_sha256(config: ExperimentConfig) -> str:
@@ -440,6 +472,51 @@ def _environment(table: _Table) -> EnvironmentConfig:
     return environment
 
 
+def _optional_table(table: _Table, key: str) -> "_Table | None":
+    """An optional sub-table: absent in TOML, or ``null`` in normalized JSON, means disabled."""
+    if key not in table.data:
+        return None
+    value = table.raw(key)
+    return None if value is None else _Table(value, f"{table.path}.{key}")
+
+
+def _equipment(t: _Table) -> EquipmentFailureModel:
+    return EquipmentFailureModel(
+        mean_time_to_failure_s=t.real("mean_time_to_failure_s"),
+        mean_time_to_repair_s=t.real("mean_time_to_repair_s"),
+        basis=t.enum_value("basis", ParameterBasis),
+    )
+
+
+def _power(t: _Table) -> PowerInterruptionModel:
+    return PowerInterruptionModel(
+        mean_time_between_interruptions_s=t.real("mean_time_between_interruptions_s"),
+        mean_interruption_duration_s=t.real("mean_interruption_duration_s"),
+        battery_autonomy_s=t.real("battery_autonomy_s"),
+        battery_status=t.enum_value("battery_status", SiteStatus),
+        basis=t.enum_value("basis", ParameterBasis),
+    )
+
+
+def _failure_group(t: _Table) -> FailureGroup:
+    equipment_t, power_t = _optional_table(t, "equipment"), _optional_table(t, "power")
+    equipment = None if equipment_t is None else _item(equipment_t, _equipment)
+    power = None if power_t is None else _item(power_t, _power)
+    return FailureGroup(
+        group_id=t.string("group_id"),
+        site_kind=t.enum_value("site_kind", SiteKind),
+        site_ids=t.strings("site_ids"),
+        equipment=equipment,
+        power=power,
+    )
+
+
+def _exogenous(table: _Table) -> ExogenousModel:
+    groups = [_item(t, _failure_group) for t in table.tables("failure_groups")]
+    table.done()
+    return _build(table.path, lambda: ExogenousModel(failure_groups=tuple(groups)))
+
+
 def _classes(table: _Table, key: str) -> tuple[TrafficClass, ...]:
     path = f"{table.path}.{key}"
     classes = tuple(_enum_by_value(v, TrafficClass, path) for v in table.strings(key))
@@ -485,8 +562,10 @@ def parse_config(
     root = _Table(data, source)
     run = root.table("run")
     config_version = root.integer("config_version")
-    if config_version != CONFIG_VERSION:
-        raise ConfigError(f"{source}.config_version: only {CONFIG_VERSION} is supported")
+    if config_version not in SUPPORTED_CONFIG_VERSIONS:
+        raise ConfigError(
+            f"{source}.config_version: only {list(SUPPORTED_CONFIG_VERSIONS)} supported"
+        )
     experiment_id = root.string("experiment_id")
     description = root.string("description")
     assumptions = root.strings("assumptions")
@@ -501,6 +580,11 @@ def parse_config(
     schedule = _schedule(root.table("schedule"))
     environment = _environment(root.table("environment"))
     policies = tuple(_policy(t) for t in root.tables("policies"))
+    exogenous = (
+        _exogenous(root.table("exogenous"))
+        if config_version >= 2
+        else ExogenousModel(failure_groups=())
+    )
     try:
         config = ExperimentConfig(
             config_version=config_version,
@@ -514,6 +598,7 @@ def parse_config(
             schedule=schedule,
             environment=environment,
             policies=policies,
+            exogenous=exogenous,
         )
     except ConfigError as exc:
         raise ConfigError(f"{source}: {exc}") from None

@@ -6,7 +6,9 @@ illustrative closed loop in `simulation`, `network`, `policies` and an
 `experiments` demo (Phase 1C, [simulation_model.md](simulation_model.md)),
 plus metrics, replication statistics and a reproducible experiment runner
 (Phase 1D, [metrics.md](metrics.md),
-[experiment_protocol.md](experiment_protocol.md)). `camara`, `mcp` and
+[experiment_protocol.md](experiment_protocol.md)), and stochastic site
+failure and repair drawn into per-replication exogenous realizations
+(Phase 2B, [simulation_model.md](simulation_model.md) §9). `camara`, `mcp` and
 `dashboard` are placeholders.
 
 ## Goals
@@ -56,13 +58,13 @@ statically on every test run.
 | Subpackage | Responsibility | May import | Planned phase |
 |---|---|---|---|
 | `core` | Ground-truth state, scenario, policy observation, actions, events, seeded RNG streams, JSON serialization contract | (nothing) | 1B (done) |
-| `simulation` | Deterministic SimPy clock (1 ms integer ticks), exogenous site-status schedules, synthetic scenarios; later fire spread, mobility, traffic | `core` | 1C (done: minimal), 2 |
+| `simulation` | Deterministic SimPy clock (1 ms integer ticks), exogenous site-status schedules, synthetic scenarios, stochastic site failure and repair, pre-generated per-replication exogenous realizations; later fire spread, backhaul, mobility, traffic | `core` | 1C (done: minimal), 2B (done: failures), 2C–2E |
 | `network` | The system under control: analytic network model, observation model, action executor, trace payload contracts, `run_episode` | `core`, `simulation` | 1C (done: minimal), 2 |
 | `policies` | NoOp, StaticPriority and RuleBasedV1 (exact V1 rules plus a partial V2 action mapping); later optimisation, RL and LLM agents. The `Policy` protocol itself lives in `core.policy`. | `core` | 1C (done), 4 |
 | `camara` | CAMARA API ports, versioned request/response models, a mock backend bound to `network`, and later an opt-in HTTP client | `core`, `network` | 3 |
 | `mcp` | MCP server exposing CAMARA ports as agent tools | `core`, `camara` | 4 |
 | `metrics` | Metric registry (units, definitions), per-episode aggregation from ground-truth samples and traces, replication statistics (Student-t intervals, paired differences) | `core` | 1D (done) |
-| `experiments` | The composition root: strict TOML config, matched-replication runner, snapshot-to-sample adapter, deterministic artifacts with manifest and verification, CLI; the Phase 1C demo | everything except `dashboard` | 1C (demo), 1D (done) |
+| `experiments` | The composition root: strict TOML config (versions 1 and 2), matched-replication runner sharing one exogenous realization per replication, snapshot-to-sample adapter, deterministic artifacts with version-aware manifest and verification, CLI; the Phase 1C demo | everything except `dashboard` | 1C (demo), 1D (done), 2B |
 | `dashboard` | Streamlit UI that reads results and traces; contains no logic | `core`, `metrics` | 5 |
 
 ### Key design decisions

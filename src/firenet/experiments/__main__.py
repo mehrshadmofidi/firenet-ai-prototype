@@ -76,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         f"root seed {args.seed}: {config.replications} replication(s) x "
         f"{len(config.policies)} policies -> {output}"
     )
+    print(f"exogenous mode: {config.exogenous.mode.value} (one realization per replication)")
     print(DISCLAIMER)
     return 0
 

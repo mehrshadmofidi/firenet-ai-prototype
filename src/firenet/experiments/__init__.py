@@ -1,7 +1,7 @@
 """Experiment orchestration: the composition root.
 
 - :mod:`~firenet.experiments.config`: strict TOML configuration
-  (``config_version = 1``) and the normalized config hash.
+  (``config_version = 1 or 2``) and the normalized config hash.
 - :mod:`~firenet.experiments.runner`: matched replications of every
   configured policy, and the adapter from network snapshots to metric
   samples.
@@ -17,5 +17,5 @@ describe the model, not real networks. See ``docs/experiment_protocol.md``.
 
 Layering rule: the composition root, so it may import any ``firenet``
 subpackage except ``firenet.dashboard``.
-Status: Phase 1D, config-driven runner, artifacts and verification.
+Status: Phase 2B, matched exogenous realizations, artifacts and verification.
 """

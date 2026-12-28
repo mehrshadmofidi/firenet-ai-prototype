@@ -147,7 +147,7 @@ class StrictValidationTest(unittest.TestCase):
         ("float for an integer", "max_sessions = 3", "max_sessions = 3.0", "expected an integer"),
         ("nan", "capacity_mbps = 150.0", "capacity_mbps = nan", "must be finite"),
         ("infinity", "capacity_mbps = 150.0", "capacity_mbps = inf", "must be finite"),
-        ("config version", "config_version = 1", "config_version = 2", "only 1 is supported"),
+        ("config version", "config_version = 1", "config_version = 3", "only [1, 2] supported"),
         ("unknown enum value", 'status = "operational"', 'status = "on_fire"', "'on_fire' is not"),
         (
             "unknown priority",

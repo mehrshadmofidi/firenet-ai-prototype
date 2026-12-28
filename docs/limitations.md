@@ -26,13 +26,13 @@ engine is rule-based. The Phase 0 audit recorded these specific limitations:
 These limitations are documented, not fixed: V1 is kept as the historical
 record of the original contribution.
 
-## V2, current state (Phase 1D)
+## V2, current state (Phase 2B)
 
 - **The simulation is illustrative, not calibrated.** All parameters and the
   synthetic scenario are stated assumptions (`docs/simulation_model.md` §8).
   Outputs describe the model only, and the repository makes no research
-  claims. The only experiment configuration is a three-replication smoke
-  test, far below the `E1` evidence requirements.
+  claims. The only experiment configurations are three-replication smoke
+  tests, far below the `E1` evidence requirements.
 - **Metrics inherit the model's resolution and scope.**
   - Metrics are sampled at decision epochs and held between them, so a
     change between epochs counts from the next epoch.
@@ -43,13 +43,19 @@ record of the original contribution.
     priority.
   - Priority override is measured from ground truth and does not count
     holds that request the base priority.
-- **Replications vary only observation noise.** The scenario, schedule and
-  demand are deterministic. A seed changes only the observation noise, and
-  through it the decisions of measurement-driven policies. Policies that
-  ignore measurements (NoOp, StaticPriority) produce identical ground truth
-  on every seed, so defined metrics and contrasts between two such policies have zero-width
-  intervals when at least two replications are available (flagged in `summary.json`). This reflects the model's lack of
-  exogenous randomness (a Phase 2 topic), not certainty.
+- **Exogenous randomness is limited to site failure and repair (Phase 2B).**
+  In schedule mode (every version 1 config) a seed still changes only the
+  observation noise, so policies that ignore measurements (NoOp,
+  StaticPriority) produce identical ground truth on every seed and their
+  intervals have zero width (flagged in `summary.json`). In stochastic mode
+  the failure/repair realization also varies by replication. Fire, demand,
+  mobility and backhaul remain deterministic (Phases 2C to 2E).
+- **The failure model is illustrative.** Exponential up, repair, grid-on
+  and interruption times; independent equipment and power processes,
+  independent sites, no fire dependence, no ageing, no common-cause
+  failures, no repair-crew or access constraints, a fixed battery autonomy
+  recharged instantly; boundaries rounded up to 1 ms. Its parameters are
+  not failure statistics of real sites (`docs/simulation_model.md` §9).
 - **Statistical assumptions are not checked.** Student-t intervals assume
   independent, approximately normal replication values; normality is not
   tested, and small samples make the intervals fragile. No multiple-
