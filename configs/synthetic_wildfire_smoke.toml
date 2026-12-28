@@ -1,0 +1,208 @@
+# FireNet AI V2 example experiment configuration (config_version 1).
+#
+# A SMALL SMOKE EXPERIMENT. Every value below is ILLUSTRATIVE and
+# UNCALIBRATED. It restates the synthetic scenario of
+# firenet.simulation.synthetic_wildfire() and the illustrative parameters of
+# firenet.experiments.demo; a test checks that the two stay identical.
+# Results describe the simulation model under these assumptions, not any
+# real network, and three replications are far below the evidence
+# requirements in docs/research_questions.md.
+#
+# Run:    uv run python -m firenet.experiments run configs/synthetic_wildfire_smoke.toml --seed 0
+# Schema: docs/experiment_protocol.md. Every key is required; unknown keys are errors.
+
+config_version = 1
+experiment_id = "synthetic-wildfire-smoke"
+description = "Smoke run of the three Phase 1C baselines on the synthetic wildfire scenario."
+assumptions = [
+    "Smoke test of the experiment pipeline only; not evidence for any research question.",
+    "All scenario and model parameters are illustrative and uncalibrated (docs/simulation_model.md section 8).",
+    "Three replications are too few for inference; intervals are reported only to exercise the method.",
+]
+
+[run]
+replications = 3
+confidence_level = 0.95
+reference_policy = "no-op"   # paired differences are reported as policy - reference
+
+[scenario]
+scenario_id = "synthetic-wildfire-v1"
+description = "Synthetic wildfire near a two-cell network: the fire degrades and then destroys the northern cell while responders and civilians compete for capacity."
+duration_s = 1200.0
+population_at_risk = 1240
+assumptions = [
+    "Synthetic, illustrative scenario for software tests and demonstrations; no value is calibrated against a real network, region or wildfire.",
+    "Station capacities (150 Mbps) and coverage radii (2.5 km) are round illustrative numbers, not derived from a link budget or spectrum allocation.",
+    "Flow demands are illustrative orders of magnitude. Civilian flows are aggregates of many devices; responder video uses 8 Mbps per stream.",
+    "Latency budgets are illustrative and are not taken from 3GPP specifications.",
+    "All flows start at the same base priority (STANDARD), so that any differentiation comes from policy actions.",
+    "The fire's effect on infrastructure is scripted in the exogenous schedule (bs-north degraded at 360 s and failed at 600 s); there is no fire-spread model.",
+    "The edge server's 3-session limit and 4 ms processing delay are illustrative.",
+    "Population at risk (1240) mirrors the V1 prototype's illustrative figure.",
+]
+area = { width_m = 6000.0, height_m = 6000.0 }
+incident = { x_m = 2500.0, y_m = 4600.0, radius_m = 1000.0, start_s = 300.0 }
+
+[[scenario.base_stations]]
+station_id = "bs-north"
+x_m = 3000.0
+y_m = 4500.0
+coverage_radius_m = 2500.0
+capacity_mbps = 150.0
+status = "operational"
+
+[[scenario.base_stations]]
+station_id = "bs-south"
+x_m = 3000.0
+y_m = 1500.0
+coverage_radius_m = 2500.0
+capacity_mbps = 150.0
+status = "operational"
+
+[[scenario.edge_servers]]
+server_id = "edge-central"
+x_m = 3000.0
+y_m = 3000.0
+max_sessions = 3
+processing_delay_ms = 4.0
+status = "operational"
+
+[[scenario.flows]]
+flow_id = "drone-video-1"
+traffic_class = "responder_video"
+base_priority = "STANDARD"
+x_m = 2800.0
+y_m = 3900.0
+demand_mbps = 8.0
+latency_budget_ms = 150.0
+
+[[scenario.flows]]
+flow_id = "drone-video-2"
+traffic_class = "responder_video"
+base_priority = "STANDARD"
+x_m = 2400.0
+y_m = 4700.0
+demand_mbps = 8.0
+latency_budget_ms = 150.0
+
+[[scenario.flows]]
+flow_id = "ff-voice-1"
+traffic_class = "responder_voice"
+base_priority = "STANDARD"
+x_m = 2700.0
+y_m = 3800.0
+demand_mbps = 0.2
+latency_budget_ms = 100.0
+
+[[scenario.flows]]
+flow_id = "ff-voice-2"
+traffic_class = "responder_voice"
+base_priority = "STANDARD"
+x_m = 3300.0
+y_m = 3900.0
+demand_mbps = 0.2
+latency_budget_ms = 100.0
+
+[[scenario.flows]]
+flow_id = "command-data-1"
+traffic_class = "responder_data"
+base_priority = "STANDARD"
+x_m = 3000.0
+y_m = 2500.0
+demand_mbps = 2.0
+latency_budget_ms = 300.0
+
+[[scenario.flows]]
+flow_id = "sensors-1"
+traffic_class = "sensor_telemetry"
+base_priority = "STANDARD"
+x_m = 2600.0
+y_m = 4400.0
+demand_mbps = 1.0
+latency_budget_ms = 1000.0
+
+[[scenario.flows]]
+flow_id = "alerts-1"
+traffic_class = "civilian_alert"
+base_priority = "STANDARD"
+x_m = 2500.0
+y_m = 3700.0
+demand_mbps = 0.5
+latency_budget_ms = 1000.0
+
+[[scenario.flows]]
+flow_id = "civilian-north"
+traffic_class = "civilian_best_effort"
+base_priority = "STANDARD"
+x_m = 3200.0
+y_m = 4000.0
+demand_mbps = 90.0
+latency_budget_ms = 300.0
+
+[[scenario.flows]]
+flow_id = "civilian-mid"
+traffic_class = "civilian_best_effort"
+base_priority = "STANDARD"
+x_m = 3000.0
+y_m = 3200.0
+demand_mbps = 60.0
+latency_budget_ms = 300.0
+
+[[scenario.flows]]
+flow_id = "civilian-south"
+traffic_class = "civilian_best_effort"
+base_priority = "STANDARD"
+x_m = 2900.0
+y_m = 1800.0
+demand_mbps = 120.0
+latency_budget_ms = 300.0
+
+[schedule]
+
+[[schedule.site_changes]]
+time_s = 360.0
+site_kind = "base_station"
+site_id = "bs-north"
+status = "degraded"
+
+[[schedule.site_changes]]
+time_s = 600.0
+site_kind = "base_station"
+site_id = "bs-north"
+status = "failed"
+
+[environment]
+decision_interval_s = 30.0
+
+[environment.network]
+mean_packet_size_bits = 12000.0   # 1500-byte packets; illustrative
+radio_access_delay_ms = 10.0      # illustrative order of magnitude, not a 3GPP value
+buffer_delay_limit_ms = 200.0     # illustrative
+remote_server_delay_ms = 30.0     # illustrative
+degraded_capacity_factor = 0.5    # illustrative
+
+[environment.observation]
+measurement_delay_s = 30.0
+incident_detection_delay_s = 60.0
+latency_noise_sigma = 0.10
+throughput_noise_sigma = 0.05
+ratio_noise_sd = 0.02
+position_noise_m = 50.0
+population_noise_sigma = 0.20
+missing_probability = 0.05
+
+[[policies]]
+kind = "no-op"
+
+[[policies]]
+kind = "static-priority"
+hold_s = 90.0
+# Illustrative operator configuration.
+class_priorities = { responder_voice = "MISSION_CRITICAL", responder_video = "MISSION_CRITICAL", responder_data = "HIGH", civilian_alert = "HIGH" }
+
+[[policies]]
+kind = "rule-based-v1"
+hold_s = 90.0                    # no V1 counterpart (V1 actions had no duration)
+qod_priority = "MISSION_CRITICAL"  # V1 QoD payload "critical" (app.py:174)
+qod_classes = ["responder_video", "responder_voice"]  # app.py:174
+edge_classes = ["responder_video"]                    # app.py:181
